@@ -33,8 +33,22 @@ const loop = (f) =>
     : f.source === 'pcloud'
       ? `<video src="${esc(f.stream)}" muted loop playsinline autoplay preload="metadata"></video>`
       : `<iframe src="https://player.vimeo.com/video/${esc(f.id)}?background=1&muted=1&dnt=1" title="" tabindex="-1" allow="autoplay"></iframe>`;
-// pCloud files are full-quality masters, so only the centre panel streams one (unless the film has its own loop).
+// pCloud files are full-quality masters (often 4K), so: only the centre panel streams one (unless the film has its
+// own loop clip), only after the visitor has stopped on it for a moment, and not on phones or with data saver on
+// (the still stays and the full film plays when tapped).
 const heavy = (f) => f.source === 'pcloud' && !f.loop;
+const lite = () => innerWidth < 700 || Boolean(navigator.connection && navigator.connection.saveData);
+let pcTimer = 0;
+function previewPcloud(f, clip) {
+  clearTimeout(pcTimer);
+  if (lite()) return;
+  pcTimer = setTimeout(async () => {
+    if (list[cur] !== f) return;
+    const url = await ensureStream(f);
+    if (!url || list[cur] !== f || clip.querySelector('video')) return;
+    clip.insertAdjacentHTML('beforeend', `<video src="${esc(url)}" muted loop playsinline autoplay preload="metadata"></video>`);
+  }, 700);
+}
 
 // Missing stills are removed so the colour gradient behind them shows instead.
 document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement && e.target.classList.contains('th')) e.target.remove(); }, true);
@@ -132,9 +146,13 @@ function go(i, now) {
     const c = el.querySelector('.clip');
     const media = c.querySelector('iframe,video');
     const d = Math.abs(k - cur);
-    const reach = heavy(list[k]) ? 0 : near;
-    if (d <= reach && !media) c.insertAdjacentHTML('beforeend', loop(list[k]));
-    if (d > (heavy(list[k]) ? 0 : keep) && media) media.remove();
+    if (heavy(list[k])) {
+      if (d > 0 && media) media.remove();
+      if (d === 0 && !media) previewPcloud(list[k], c);
+      return;
+    }
+    if (d <= near && !media) c.insertAdjacentHTML('beforeend', loop(list[k]));
+    if (d > keep && media) media.remove();
   });
   const lane = $('#lane');
   if (now) lane.style.transition = 'none';
@@ -239,7 +257,7 @@ function film(f) {
   back = document.activeElement;
   $('#lbV').innerHTML =
     f.source === 'pcloud'
-      ? `<video src="${esc(f.stream)}" controls autoplay playsinline preload="auto"${f.still ? ` poster="${esc(f.still)}"` : ''} title="${esc(f.title)}"></video>`
+      ? `<video controls autoplay playsinline preload="auto"${f.still ? ` poster="${esc(f.still)}"` : ''} title="${esc(f.title)}"></video>`
       : `<iframe src="https://player.vimeo.com/video/${esc(f.id)}?autoplay=1&dnt=1&color=0d2c7c&title=0&byline=0&portrait=0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="${esc(f.title)}"></iframe>`;
   $('#lbT').textContent = `${f.artist} — ${f.title}`;
   $('#lbK').textContent = f.categoryLabel + (f.year ? ` · ${f.year}` : '');
@@ -247,10 +265,20 @@ function film(f) {
   $('#lbA').textContent = f.source === 'pcloud' ? 'Open on pCloud →' : 'Open on Vimeo →';
   $('#lb').hidden = false;
   $('#lbX').focus();
+  $$('.it video').forEach((x) => x.pause()); // one stream at a time while the full film plays
+  if (f.source === 'pcloud') {
+    const v = $('#lbV video');
+    ensureStream(f).then((url) => {
+      if (!v.isConnected) return; // closed meanwhile
+      if (url) v.src = url;
+      else $('#lbV').innerHTML = `<div class="state up">This film can't be loaded right now. <a href="${esc(f.link || '#')}" target="_blank" rel="noopener">Open on pCloud →</a></div>`;
+    });
+  }
 }
 function closeFilm() {
   $('#lb').hidden = true;
   $('#lbV').innerHTML = '';
+  $$('.it.on video').forEach((x) => x.play().catch(() => {}));
   if (back) back.focus();
 }
 $('#lbX').addEventListener('click', closeFilm);
@@ -267,21 +295,47 @@ addEventListener('keydown', (e) => {
 });
 
 // ---------- pCloud in the static copy ----------
-// On a plain file host (GitHub Pages) there is no server to fetch pCloud's expiring addresses,
-// so the browser asks pCloud's public API directly. The server version already sends ready addresses.
+// On a plain file host (GitHub Pages) there is no server to fetch pCloud's expiring addresses, so the browser asks
+// pCloud's public API itself. pCloud refuses requests that name another website as referrer ("Invalid link referer"),
+// so these calls send none. Addresses are cached for the visit and fetched only when a film is about to play.
+const PC_TTL = 2 * 60 * 60 * 1000; // pCloud addresses last about 6 h; refresh well before
+function pcCache(key, value) {
+  try {
+    if (value === undefined) {
+      const hit = JSON.parse(sessionStorage.getItem(key) || 'null');
+      return hit && hit.until > Date.now() ? hit.url : null;
+    }
+    sessionStorage.setItem(key, JSON.stringify({ url: value, until: Date.now() + PC_TTL }));
+  } catch { /* private mode: no cache */ }
+  return value;
+}
+async function pcApi(f, method, extra = '') {
+  const key = `pc:${method}:${f.pcloud.fileid}${extra}`;
+  const hit = pcCache(key);
+  if (hit) return hit;
+  try {
+    const host = f.pcloud.region === 'us' ? 'api' : 'eapi';
+    const r = await fetch(`https://${host}.pcloud.com/${method}?code=${encodeURIComponent(f.pcloud.code)}&fileid=${encodeURIComponent(f.pcloud.fileid)}${extra}`, {
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(8000),
+    });
+    const d = await r.json();
+    return d.result === 0 ? pcCache(key, `https://${d.hosts[0]}${d.path}`) : null;
+  } catch {
+    return null;
+  }
+}
+/** Streaming address for a pCloud film: ready at once on the server version, fetched on demand on the static copy. */
+function ensureStream(f) {
+  if (f.stream) return Promise.resolve(f.stream);
+  if (!f.pcloud) return Promise.resolve(null);
+  if (!f._stream) f._stream = pcApi(f, 'getpublinkdownload').then((url) => { f.stream = url; if (!url) f._stream = null; return url; });
+  return f._stream;
+}
+/** Boot: only thumbnails (small and quick), in parallel. Videos are resolved when they're needed. */
 async function resolvePcloud(films) {
-  const todo = films.filter((f) => f.pcloud && !f.stream);
-  if (!todo.length) return;
-  const api = (f, method, extra = '') =>
-    fetch(`https://${f.pcloud.region === 'us' ? 'api' : 'eapi'}.pcloud.com/${method}?code=${encodeURIComponent(f.pcloud.code)}&fileid=${encodeURIComponent(f.pcloud.fileid)}${extra}`, { signal: AbortSignal.timeout(8000) })
-      .then((r) => r.json())
-      .then((d) => (d.result === 0 ? `https://${d.hosts[0]}${d.path}` : null))
-      .catch(() => null);
-  await Promise.all(todo.map(async (f) => {
-    const [stream, thumb] = await Promise.all([api(f, 'getpublinkdownload'), f.still ? null : api(f, 'getpubthumblink', '&size=1280x720&crop=1')]);
-    f.stream = stream;
-    if (thumb) f.still = thumb;
-  }));
+  const todo = films.filter((f) => f.pcloud && !f.still);
+  await Promise.all(todo.map(async (f) => { f.still = await pcApi(f, 'getpubthumblink', '&size=1280x720&crop=1'); }));
 }
 
 // ---------- boot ----------
