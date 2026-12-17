@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Anas Beriane — Director, Cinematographer &amp; Colorist</title>
+  <meta name="site-data" content="site.json">
+  <meta name="description" content="Anas Beriane is a film director, cinematographer and colorist making music videos, commercials and brand films since 2013.">
+  <meta name="theme-color" content="#e8e8e8">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="preload" href="./inter-tight-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./site.css">
+  <link rel="modulepreload" href="./three.module.js">
+  <script type="module" src="./site.js"></script>
+</head>
+<body>
+
+<!-- Intro: 3D AB monogram (./monogram.js) -->
+<div id="intro">
+  <div id="mono" aria-label="3D AB monogram, drag to spin"></div>
+  <div class="grain"></div>
+  <div class="itop up">
+    <h1 class="bigname" id="bigname">Anas<br>Beriane</h1>
+    <span data-s="roles">Director · Cinematographer · Colorist</span>
+  </div>
+  <div class="now up" id="now"><span class="small" data-s="monogram_caption">Now on the AB</span><b id="nowT"></b></div>
+  <div class="ibot">
+    <span class="drag up">Drag to spin 360°</span>
+    <button class="enter up" id="enter" type="button"><img src="./enter.svg" alt="">Enter page</button>
+  </div>
+</div>
+
+<header>
+  <a class="logo" href="#work" data-s="name">Anas Beriane</a>
+  <nav class="up"><a href="#work" data-v="work">Work</a><a href="#studio" data-v="studio">Studio</a><a href="#contact" data-v="contact">Contact</a></nav>
+  <span class="sep"></span>
+  <div class="ic">
+    <button id="bReel" type="button" aria-pressed="true" aria-label="Reel view"><img src="./reel.svg" width="15" height="12" alt=""></button>
+    <button id="bGrid" type="button" aria-pressed="false" aria-label="Grid view"><img src="./grid.svg" width="13" height="13" alt=""></button>
+  </div>
+</header>
+
+<main>
+  <section id="reel" class="view" aria-label="Reel">
+    <div class="track" id="track"><div class="lane" id="lane"><div class="state up">Loading films…</div></div></div>
+    <div class="foot up">
+      <div class="filters" id="filters"></div>
+      <div class="tag"><span data-s="roles">Director · Cinematographer · Colorist</span><span class="small" data-s="location">Belgium / UK / Morocco</span></div>
+    </div>
+  </section>
+
+  <section id="grid" class="view" hidden aria-label="All films">
+    <div class="gh up"><span>All work</span><span class="small" id="gcount"></span></div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section id="studio" class="view" hidden>
+    <div class="page">
+      <p class="big" data-s="studio_lead"></p>
+      <p class="big small sub" data-s="studio_sub"></p>
+      <div class="steps up" id="steps"></div>
+      <div class="cols">
+        <div><h3 class="up">Artists</h3><ul id="artists"></ul></div>
+        <div><h3 class="up">Brands</h3><ul id="brands"></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="contact" class="view" hidden>
+    <div class="page">
+      <p class="up small" data-s="contact_line"></p>
+      <a class="mail" id="mail" href="#"></a>
+      <div class="links up" id="links"></div>
+      <p class="up small" data-s="footer"></p>
+    </div>
+  </section>
+</main>
+
+<!-- Full film player -->
+<div id="lb" hidden role="dialog" aria-modal="true" aria-labelledby="lbT">
+  <div class="top up"><span id="lbT"></span><button class="x up" id="lbX" type="button">Close</button></div>
+  <div class="vid" id="lbV"></div>
+  <div class="bot up"><span id="lbK"></span><a id="lbA" href="#" target="_blank" rel="noopener">Open on Vimeo →</a></div>
+</div>
+
+</body>
+</html>
