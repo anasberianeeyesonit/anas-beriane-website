@@ -28,9 +28,10 @@ nav a[aria-current=page]{color:var(--ink);font-weight:700}
 #intro.leaving{opacity:0;pointer-events:none}
 #intro .itop,#intro .ibot,#intro .now{transition:opacity .45s,transform .45s}
 #intro.leaving .itop,#intro.leaving .ibot,#intro.leaving .now{opacity:0;transform:translateY(-10px)}
-body.pre .it,body.pre header,body.pre .foot{opacity:0;transform:translateX(70px);transition:none}
+body.pre header,body.pre .foot{opacity:0;transform:translateX(70px);transition:none}
+body.pre .it{opacity:0;transition:none}
 body.pre header{transform:translateY(-12px)}
-body.arriving .it{transition:width .7s cubic-bezier(.2,.7,.1,1),aspect-ratio .7s,opacity .9s calc(var(--i)*60ms),transform 1s calc(var(--i)*60ms) cubic-bezier(.2,.7,.1,1)}
+body.arriving .it{transition:opacity .9s calc(var(--i)*60ms)}
 header,.foot{transition:opacity .8s .5s,transform .8s .5s}
 #mono{position:absolute;inset:0;touch-action:pan-y;cursor:grab}
 #mono:active{cursor:grabbing}
@@ -53,11 +54,17 @@ header,.foot{transition:opacity .8s .5s,transform .8s .5s}
 .view{min-height:100svh}
 #reel{height:100svh;display:grid;grid-template-rows:1fr auto;padding-top:64px}
 .track{position:relative;overflow:hidden;display:grid;align-items:center}
-.lane{display:flex;align-items:center;gap:6px;transition:transform .7s cubic-bezier(.2,.7,.1,1);will-change:transform}
-.it{flex:none;width:clamp(84px,9vw,124px);aspect-ratio:4/5;position:relative;overflow:hidden;background:var(--g);transition:width .7s cubic-bezier(.2,.7,.1,1),aspect-ratio .7s}
+/* Panels are placed and sized frame by frame from site.js (transform + size, no layout transitions), like the reference. */
+.lane{position:absolute;inset:0}
+.lane>.state{position:absolute;inset:0}
+.it{position:absolute;left:0;top:0;width:clamp(84px,9vw,124px);aspect-ratio:4/5;overflow:hidden;background:var(--g);will-change:transform;contain:layout style}
+/* Size probes: site.js reads the small and large panel sizes from these, so sizes stay defined here. */
+.probe{position:absolute;visibility:hidden;pointer-events:none;left:0;top:0}
+.probe.s{width:clamp(84px,9vw,124px);aspect-ratio:4/5}
+.probe.b{width:min(56vw,calc((100svh - 300px)*16/9),980px);aspect-ratio:16/9}
 .it img,.it iframe,.it video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:0;display:block}
 .it video{opacity:0;transition:opacity .6s}.it video.ok{opacity:1}
-.it.on{width:min(56vw,calc((100svh - 300px)*16/9),980px);aspect-ratio:16/9;cursor:pointer}
+.it.on{cursor:pointer}
 .it iframe{pointer-events:none;inset:auto;top:50%;left:50%;width:auto;height:100%;min-width:100%;aspect-ratio:16/9;transform:translate(-50%,-50%);opacity:0;transition:opacity .9s}
 .it iframe.ok{opacity:1}
 .cap{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:end;gap:12px;transform:translateY(calc(-100% - 14px));opacity:0;transition:opacity .4s .3s}
@@ -111,7 +118,7 @@ header,.foot{transition:opacity .8s .5s,transform .8s .5s}
 #lb iframe,#lb video{position:absolute;inset:0;width:100%;height:100%;border:0}
 #lb video{object-fit:contain;background:#000}
 #lb .bot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
-@media(max-width:700px){nav{display:none}.sep{display:none}.it.on{width:calc(100vw - 2*var(--gl) - 40px)}.tag{display:none}}
+@media(max-width:700px){nav{display:none}.sep{display:none}.probe.b{width:calc(100vw - 2*var(--gl) - 40px)}.tag{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* loading / error state for the reel */

@@ -75,7 +75,7 @@ function enter(instant) {
   const b = document.body;
   b.classList.add('pre');
   i.classList.add('leaving');
-  setTimeout(() => { b.classList.add('arriving'); b.classList.remove('pre'); }, 420);
+  setTimeout(() => { b.classList.add('arriving'); b.classList.remove('pre'); reelArrive(); }, 420);
   setTimeout(() => { i.hidden = true; i.classList.remove('leaving'); leaving = false; }, 1050);
   setTimeout(() => b.classList.remove('arriving'), 2200);
 }
@@ -121,6 +121,7 @@ $('#filters').addEventListener('click', (e) => {
 
 function build(i) {
   list = filter === 'all' ? FILMS : FILMS.filter((f) => f.category === filter);
+  pos = [];
   if (!list.length) {
     $('#lane').innerHTML = '<div class="state up">No films yet</div>';
     return;
@@ -135,14 +136,95 @@ function build(i) {
   go(i, true);
 }
 
-function go(i, now) {
-  if (!list.length) return;
-  cur = Math.max(0, Math.min(list.length - 1, i));
+// ---------- reel motion ----------
+// Like the reference: every panel is positioned with transform and sized in px, frame by frame, easing toward its
+// target. Nothing triggers a layout of the whole row, a new move can start mid-way without a jump, and players are
+// only added once the reel has come to rest.
+
+const GAP = 6;
+const TAU = 120; // ms: how quickly panels catch up with their target (smaller = snappier)
+let pos = []; // per panel: { x, y, w, h } as currently drawn
+let raf = 0;
+let lastT = 0;
+let settleCb = null;
+
+function sizes() {
+  const s = $('#track .probe.s').getBoundingClientRect();
+  const b = $('#track .probe.b').getBoundingClientRect();
+  return { sw: s.width, sh: s.height, bw: b.width, bh: b.height };
+}
+
+function targets() {
+  const track = $('#track');
+  const W = track.clientWidth;
+  const H = track.clientHeight;
+  const { sw, sh, bw, bh } = sizes();
+  const t = list.map((_, k) => (k === cur ? { w: bw, h: bh } : { w: sw, h: sh }));
+  t[cur].x = (W - bw) / 2;
+  for (let k = cur - 1; k >= 0; k--) t[k].x = t[k + 1].x - GAP - t[k].w;
+  for (let k = cur + 1; k < t.length; k++) t[k].x = t[k - 1].x + t[k - 1].w + GAP;
+  t.forEach((p) => (p.y = (H - p.h) / 2));
+  return t;
+}
+
+function draw(el, p) {
+  el.style.transform = `translate3d(${p.x.toFixed(2)}px,${p.y.toFixed(2)}px,0)`;
+  el.style.width = `${p.w.toFixed(2)}px`;
+  el.style.height = `${p.h.toFixed(2)}px`;
+}
+
+function animate(now, onSettled) {
+  const its = $$('.it');
+  const goal = targets();
+  if (pos.length !== goal.length) pos = goal.map((g) => ({ ...g }));
+  if (now || reduceMotion) {
+    pos = goal.map((g) => ({ ...g }));
+    its.forEach((el, k) => draw(el, pos[k]));
+    cancelAnimationFrame(raf);
+    raf = 0;
+    if (onSettled) onSettled();
+    return;
+  }
+  settleCb = onSettled;
+  if (raf) return; // the running loop picks up the new targets
+  lastT = performance.now();
+  const step = (t) => {
+    const dt = Math.min(64, t - lastT);
+    lastT = t;
+    const a = 1 - Math.exp(-dt / TAU);
+    const g = targets();
+    const els = $$('.it');
+    let moving = false;
+    els.forEach((el, k) => {
+      const p = pos[k];
+      const q = g[k];
+      if (!p || !q) return;
+      for (const key of ['x', 'y', 'w', 'h']) {
+        const d = q[key] - p[key];
+        if (Math.abs(d) > 0.25) { p[key] += d * a; moving = true; } else p[key] = q[key];
+      }
+      // Panels far outside the view don't need repainting every frame.
+      if (p.x < -innerWidth || p.x > innerWidth * 2) { if (!el.dataset.off) { draw(el, p); el.dataset.off = '1'; } return; }
+      delete el.dataset.off;
+      draw(el, p);
+    });
+    if (moving) raf = requestAnimationFrame(step);
+    else {
+      raf = 0;
+      const cb = settleCb;
+      settleCb = null;
+      if (cb) cb();
+    }
+  };
+  raf = requestAnimationFrame(step);
+}
+
+/** Players for the panels around the centre: added after the motion settles, removed when far away. */
+function syncMedia() {
   const its = $$('.it');
   const near = innerWidth < 700 ? 1 : 4; // panels around the centre that play their loop
   const keep = near + 2;
   its.forEach((el, k) => {
-    el.classList.toggle('on', k === cur);
     const c = el.querySelector('.clip');
     const media = c.querySelector('iframe,video');
     const d = Math.abs(k - cur);
@@ -154,25 +236,65 @@ function go(i, now) {
     if (d <= near && !media) c.insertAdjacentHTML('beforeend', loop(list[k]));
     if (d > keep && media) media.remove();
   });
-  const lane = $('#lane');
-  if (now) lane.style.transition = 'none';
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      const el = its[cur];
-      const target = el.offsetLeft + el.offsetWidth / 2;
-      lane.style.transform = `translateX(${$('#track').clientWidth / 2 - target}px)`;
-      if (now) requestAnimationFrame(() => (lane.style.transition = ''));
-    })
-  );
 }
 
-// Re-centre after the centre panel finishes growing.
-$('#lane').addEventListener('transitionend', (e) => {
-  if (e.propertyName === 'width' && e.target.classList.contains('on')) {
-    const el = e.target;
-    $('#lane').style.transform = `translateX(${$('#track').clientWidth / 2 - (el.offsetLeft + el.offsetWidth / 2)}px)`;
-  }
-});
+function go(i, now) {
+  if (!list.length) return;
+  cur = Math.max(0, Math.min(list.length - 1, i));
+  $$('.it').forEach((el, k) => el.classList.toggle('on', k === cur));
+  // Far-away players go at once (frees the network); new ones come when the reel stops.
+  const keep = (innerWidth < 700 ? 1 : 4) + 2;
+  $$('.it').forEach((el, k) => {
+    const m = el.querySelector('.clip iframe, .clip video');
+    if (m && (Math.abs(k - cur) > keep || (heavy(list[k]) && k !== cur))) m.remove();
+  });
+  animate(now, syncMedia);
+  scheduleAuto();
+}
+
+/** Intro → reel: panels glide in from the right as the AB leaves. */
+function reelArrive() {
+  if (!pos.length || reduceMotion) return;
+  pos.forEach((p, k) => (p.x += 70 + Math.min(k, 8) * 14));
+  $$('.it').forEach((el, k) => draw(el, pos[k]));
+  animate(false, syncMedia);
+}
+
+// ---------- auto-advance ----------
+// If the visitor doesn't touch anything, the reel moves to the next film every few seconds (like the reference)
+// and loops back to the first. Any scroll, swipe, key, click or hovering the centre film pauses it; it resumes
+// after a quiet moment. It never runs behind the film player, on other pages, in a hidden tab, or with reduced motion.
+const AUTO_MS = 5500;
+const IDLE_MS = 9000;
+let autoTimer = 0;
+let lastInput = 0;
+let hoverCentre = false;
+function scheduleAuto() {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(autoTick, AUTO_MS);
+}
+function canAuto() {
+  return (
+    !reduceMotion &&
+    list.length > 1 &&
+    !document.hidden &&
+    !hoverCentre &&
+    Date.now() - lastInput > IDLE_MS &&
+    $('#intro').hidden &&
+    !$('#reel').hidden &&
+    $('#lb').hidden
+  );
+}
+function autoTick() {
+  if (canAuto()) go(cur + 1 >= list.length ? 0 : cur + 1);
+  else scheduleAuto();
+}
+const touched = () => { lastInput = Date.now(); scheduleAuto(); };
+for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, touched, { passive: true, capture: true });
+$('#track').addEventListener('pointerover', (e) => { hoverCentre = Boolean(e.target.closest('.it.on')); });
+$('#track').addEventListener('pointerleave', () => { hoverCentre = false; });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleAuto(); });
+
 $('#lane').addEventListener('click', (e) => {
   const el = e.target.closest('.it');
   if (!el) return;
