@@ -50,6 +50,8 @@ function previewPcloud(f, clip) {
   }, 700);
 }
 
+// No right-click "Save video as…" / "Copy video address" on the site's videos.
+document.addEventListener('contextmenu', (e) => { if (e.target instanceof HTMLVideoElement) e.preventDefault(); });
 // Missing stills are removed so the colour gradient behind them shows instead.
 document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement && e.target.classList.contains('th')) e.target.remove(); }, true);
 // Fade loops in once they can play.
@@ -385,12 +387,10 @@ function film(f) {
   back = document.activeElement;
   $('#lbV').innerHTML =
     f.source === 'pcloud'
-      ? `<video controls autoplay playsinline preload="auto"${f.still ? ` poster="${esc(f.still)}"` : ''} title="${esc(f.title)}"></video>`
+      ? `<video controls controlslist="nodownload noremoteplayback" autoplay playsinline preload="auto"${f.still ? ` poster="${esc(f.still)}"` : ''} title="${esc(f.title)}"></video>`
       : `<iframe src="https://player.vimeo.com/video/${esc(f.id)}?autoplay=1&dnt=1&color=0d2c7c&title=0&byline=0&portrait=0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="${esc(f.title)}"></iframe>`;
   $('#lbT').textContent = `${f.artist} — ${f.title}`;
   $('#lbK').textContent = f.categoryLabel + (f.year ? ` · ${f.year}` : '');
-  $('#lbA').href = f.link || `https://vimeo.com/${f.id}`;
-  $('#lbA').textContent = f.source === 'pcloud' ? 'Open on pCloud →' : 'Open on Vimeo →';
   $('#lb').hidden = false;
   $('#lbX').focus();
   $$('.it video').forEach((x) => x.pause()); // one stream at a time while the full film plays
@@ -399,7 +399,7 @@ function film(f) {
     ensureStream(f).then((url) => {
       if (!v.isConnected) return; // closed meanwhile
       if (url) v.src = url;
-      else $('#lbV').innerHTML = `<div class="state up">This film can't be loaded right now. <a href="${esc(f.link || '#')}" target="_blank" rel="noopener">Open on pCloud →</a></div>`;
+      else $('#lbV').innerHTML = '<div class="state up">This film can\'t be loaded right now. Please try again in a moment.</div>';
     });
   }
 }
