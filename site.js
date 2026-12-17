@@ -262,13 +262,13 @@ function reelArrive() {
 
 // ---------- auto-advance ----------
 // If the visitor doesn't touch anything, the reel moves to the next film every few seconds (like the reference)
-// and loops back to the first. Any scroll, swipe, key, click or hovering the centre film pauses it; it resumes
-// after a quiet moment. It never runs behind the film player, on other pages, in a hidden tab, or with reduced motion.
+// and loops back to the first. Moving the mouse, scrolling, swiping, clicking or pressing a key pauses it; it resumes
+// after a quiet moment. A mouse that just rests on the page doesn't count. It never runs behind the film player,
+// on other pages, in a hidden tab, or with reduced motion.
 const AUTO_MS = 5500;
 const IDLE_MS = 9000;
 let autoTimer = 0;
 let lastInput = 0;
-let hoverCentre = false;
 function scheduleAuto() {
   clearTimeout(autoTimer);
   autoTimer = setTimeout(autoTick, AUTO_MS);
@@ -278,7 +278,6 @@ function canAuto() {
     !reduceMotion &&
     list.length > 1 &&
     !document.hidden &&
-    !hoverCentre &&
     Date.now() - lastInput > IDLE_MS &&
     $('#intro').hidden &&
     !$('#reel').hidden &&
@@ -291,8 +290,15 @@ function autoTick() {
 }
 const touched = () => { lastInput = Date.now(); scheduleAuto(); };
 for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, touched, { passive: true, capture: true });
-$('#track').addEventListener('pointerover', (e) => { hoverCentre = Boolean(e.target.closest('.it.on')); });
-$('#track').addEventListener('pointerleave', () => { hoverCentre = false; });
+// Real mouse movement only (a few pixels), not the events browsers send when panels slide under a resting pointer.
+let mx = null;
+let my = null;
+addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  if (mx !== null && Math.abs(e.screenX - mx) + Math.abs(e.screenY - my) > 4) lastInput = Date.now();
+  mx = e.screenX;
+  my = e.screenY;
+}, { passive: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleAuto(); });
 
 $('#lane').addEventListener('click', (e) => {
